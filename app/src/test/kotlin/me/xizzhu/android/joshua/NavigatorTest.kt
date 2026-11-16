@@ -114,7 +114,7 @@ class NavigatorTest : BaseActivityTest() {
 
             val nextStartedIntent = Shadows.shadowOf(ApplicationProvider.getApplicationContext<Application>()).nextStartedActivity
             assertEquals(Intent.ACTION_VIEW, nextStartedIntent.action)
-            assertEquals(Uri.parse("https://github.com/engrdeshy/Joshua"), nextStartedIntent.data)
+            assertEquals(Uri.parse("https://ibrahimadeshola.com"), nextStartedIntent.data)
         }
     }
 

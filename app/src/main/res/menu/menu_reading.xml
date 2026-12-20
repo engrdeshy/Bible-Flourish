@@ -37,6 +37,8 @@
         android:id="@+id/action_settings"
         android:title="@string/action_settings"
         app:showAsAction="never" />
+    <item android:id="@+id/action_sermons"
+        android:title="@string/action_sermons" app:showAsAction="never" />
     <item android:id="@+id/action_evangelism"
         android:title="@string/action_evangelism" app:showAsAction="never" />
 </menu>

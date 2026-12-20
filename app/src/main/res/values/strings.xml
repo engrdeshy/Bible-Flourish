@@ -172,7 +172,8 @@
     <string name="reminder_morning">Morning reminder</string>
     <string name="reminder_afternoon">Afternoon reminder</string>
     <string name="reminder_night">Night reminder</string>
-    <string name="action_evangelism">Personal evangelism</string>
+    <string name="action_evangelism">Soul Winning</string>
+    <string name="action_sermons">Sermon Notes</string>
     <string name="soul_winning_reminder">Daily Soul Winning scripture</string>
     <string name="soul_winning_reminder_time">Soul Winning scripture time</string>
     <string name="soul_winning_channel_description">A daily Bible verse about sharing the gospel.</string>

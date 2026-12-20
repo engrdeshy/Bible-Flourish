@@ -1,7 +1,12 @@
 CHANGELOG
 ---------
 
-#### Next release
+#### 0.22.8
+- Add searchable, pinnable Sermon Notes with text formatting and links to the Bible.
+- Adapt sermon cards and reading width to phone and tablet windows.
+- Rename Personal Evangelism to Soul Winning while keeping existing records.
+
+#### Earlier Bible Flourish changes
 - Rename the app to Bible Flourish.
 - Target Android 16 (API 36) while retaining Android 5.0+ compatibility.
 - Add an opt-in daily reminder for the chapter currently being read.

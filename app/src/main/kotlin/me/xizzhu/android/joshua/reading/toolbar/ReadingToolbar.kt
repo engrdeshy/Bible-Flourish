@@ -100,6 +100,10 @@ class ReadingToolbar : MaterialToolbar {
                     onViewEvent(ViewEvent.OpenSearch)
                     true
                 }
+                R.id.action_sermons -> {
+                    context.startActivity(Intent(context, me.xizzhu.android.joshua.sermons.SermonActivity::class.java))
+                    true
+                }
                 R.id.action_evangelism -> {
                     context.startActivity(Intent(context, EvangelismActivity::class.java))
                     true

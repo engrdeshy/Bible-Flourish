@@ -1,4 +1,4 @@
-[![Build Status](https://img.shields.io/github/actions/workflow/status/engrdeshy/Joshua/android.yml?branch=master&color=blue)](https://github.com/engrdeshy/Joshua/actions)
+[![Build Status](https://img.shields.io/github/actions/workflow/status/engrdeshy/Bible-Flourish/android.yml?branch=master&color=blue)](https://github.com/engrdeshy/Bible-Flourish/actions)
 ![Languages](https://img.shields.io/badge/languages-Kotlin-blue.svg?longCache=true&style=flat)
 [![API](https://img.shields.io/badge/API-21%2B-blue.svg?style=flat)](https://www.android.com/versions/lollipop-5-0/)
 [![Apache License](https://img.shields.io/badge/license-Apache%20License%202.0-blue.svg?style=flat)](https://www.apache.org/licenses/LICENSE-2.0)
@@ -12,7 +12,13 @@ See the [privacy overview](docs/PRIVACY.md) for how local reading data and optio
 
 A simple and easy-to-use Bible reader for your Android device, with minimalist design. It supports offline reading, multi-versions, full-text search, and many other features, while maintaining a small download and install size.
 
-Download Bible Flourish from the [GitHub releases page](https://github.com/engrdeshy/Joshua/releases). Recent changes are listed [here](docs/CHANGELOG.md). Feel free to request new features or report bugs [here](https://github.com/engrdeshy/Joshua/issues).
+Download Bible Flourish from the [GitHub releases page](https://github.com/engrdeshy/Bible-Flourish/releases). Recent changes are listed [here](docs/CHANGELOG.md). Feel free to request new features or report bugs [here](https://github.com/engrdeshy/Bible-Flourish/issues).
+
+### Sermon Notes
+
+Open **Sermon Notes** from the reader menu and choose **+ New**. Select a passage of your draft to toggle bold, italic, underline or heading styles. Swipe the formatting bar for more tools. Choose **Done** to read the sermon and tap references such as John 3:16 or 1 Cor. 13:4. Back returns to the sermon. Use the overflow menu to pin a sermon or delete it.
+
+Sermons are saved on this device. They are separate from verse annotations and are excluded from the annotation backup. Keep another copy of important sermons before clearing storage or uninstalling.
 
 Main Features
 -------------

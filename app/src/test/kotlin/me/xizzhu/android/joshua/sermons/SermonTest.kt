@@ -2,6 +2,13 @@ package me.xizzhu.android.joshua.sermons
 
 import android.text.SpannableStringBuilder
 import me.xizzhu.android.joshua.core.VerseIndex
+import android.util.AtomicFile
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
@@ -25,7 +32,21 @@ class ScriptureTest {
     }
 }
 
+// Android rename replaces an existing destination. java.io.File.renameTo on
+// Windows does not, so reproduce Android filesystem semantics in Robolectric.
+@Implements(AtomicFile::class)
+class AndroidAtomicRename {
+    companion object {
+        @JvmStatic
+        @Implementation
+        fun rename(source: File, target: File) {
+            Files.move(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+}
+
 @RunWith(RobolectricTestRunner::class)
+@Config(shadows = [AndroidAtomicRename::class])
 class SermonTest {
     @get:Rule val folder = TemporaryFolder()
 

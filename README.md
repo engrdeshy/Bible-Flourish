@@ -18,7 +18,17 @@ Download Bible Flourish from the [GitHub releases page](https://github.com/engrd
 
 Open **Sermon Notes** from the reader menu and choose **+ New**. Select a passage of your draft to toggle bold, italic, underline or heading styles. Swipe the formatting bar for more tools. Choose **Done** to read the sermon and tap references such as John 3:16 or 1 Cor. 13:4. Back returns to the sermon. Use the overflow menu to pin a sermon or delete it.
 
-Sermons are saved on this device. They are separate from verse annotations and are excluded from the annotation backup. Keep another copy of important sermons before clearing storage or uninstalling.
+### Back up before changing phones
+
+Open **Settings → Backup & restore → Save backup to device or Drive**. Choose a private folder, wait for the save to finish and check that the file is available on the new phone. Use **Restore** on the new phone and verify your records before erasing the old device. Backups include verse notes, bookmarks, highlights, reading progress, formatted sermons and Soul Winning contacts with their prayer requests and follow-ups. Download translations separately and set reminders on the new phone.
+
+### Optional sync on Android
+
+In **Settings → Google Drive auto-sync**, choose **Create file** on one device and select a private Google Drive folder. Choose **Use existing** on other devices and select that same sync file under the same account. Each Android device needs permission once. The Drive app or other document provider must support persistent read and write access. If that is unavailable, choose manual backup and restore.
+
+Use **Sync now** before switching devices and let Drive finish uploading. Android schedules background runs approximately hourly with network access. The latest edit time wins for a shared record and distinct follow-ups are combined. Deletions can reach all linked devices. Avoid simultaneous edits and keep separate dated backups. To recover the most recent local pre-sync snapshot, turn off sync and choose **Recover**. The app does not encrypt these JSON files. Keep them private.
+
+In **Notes** or **Sermon Notes**, open the overflow menu, choose the multiple deletion action, select items and confirm after reviewing the count.
 
 Main Features
 -------------

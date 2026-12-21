@@ -95,11 +95,12 @@ object ManagerModule {
     @Provides
     @Singleton
     fun provideBackupManager(
+        app: Application,
         bookmarkRepository: VerseAnnotationRepository<Bookmark>,
         highlightRepository: VerseAnnotationRepository<Highlight>,
         noteRepository: VerseAnnotationRepository<Note>,
         readingProgressRepository: ReadingProgressRepository
-    ): BackupManager = BackupManager(BackupJsonSerializer(), bookmarkRepository, highlightRepository, noteRepository, readingProgressRepository)
+    ): BackupManager = BackupManager(BackupJsonSerializer(), bookmarkRepository, highlightRepository, noteRepository, readingProgressRepository, app.noBackupFilesDir)
 
     @Provides
     @Singleton

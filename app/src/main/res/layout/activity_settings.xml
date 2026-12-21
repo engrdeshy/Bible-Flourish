@@ -169,7 +169,14 @@
                 android:id="@+id/backup"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                app:settingButtonTitle="@string/settings_title_backup" />
+                app:settingButtonTitle="@string/settings_title_backup"
+                app:settingButtonDescription="@string/backup_contents" />
+
+            <me.xizzhu.android.joshua.settings.widgets.SettingButton
+                android:id="@+id/drive_sync"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:settingButtonTitle="@string/drive_sync" />
 
             <me.xizzhu.android.joshua.settings.widgets.SettingButton
                 android:id="@+id/restore"

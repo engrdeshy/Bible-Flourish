@@ -1,6 +1,11 @@
 CHANGELOG
 ---------
 
+#### 0.22.9
+- Include formatted sermons, contacts, prayer requests and follow-up history in manual backup and restore.
+- Add optional periodic synchronization through a user-selected document, including supported Google Drive providers.
+- Select and delete multiple verse notes or sermons with confirmation.
+
 #### 0.22.8
 - Add searchable, pinnable Sermon Notes with text formatting and links to the Bible.
 - Adapt sermon cards and reading width to phone and tablet windows.

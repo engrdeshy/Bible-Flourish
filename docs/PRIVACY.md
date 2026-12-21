@@ -1,17 +1,15 @@
 # Bible Flourish privacy
 
-Effective September 4, 2026.
+Bible Flourish stores reading progress, annotations, sermons, contacts, prayer requests and reminder settings in private app storage. It does not create an app account or include advertising or analytics trackers. Android automatic backup is disabled. Uninstalling or clearing storage removes local records.
 
-Bible Flourish does not create user accounts and does not include advertising, analytics, or crash-reporting trackers. Reading history, notes, highlights, bookmarks, and reminder settings are stored in the app's private on-device storage. Android cloud backup and device-transfer backup are disabled for this data.
+## Backup and synchronization
 
-Sermon Notes and Soul Winning records remain in app-private storage on the device. They are excluded from the annotation backup and are removed if you clear app storage or uninstall. Scripture links open the installed translation locally.
+Manual backup writes a readable JSON file to the destination you choose. This includes verse notes, bookmarks, highlights, reading progress, sermons, contact details, addresses, prayer requests and follow-up discussions. Keep the file private and use a separate backup before changing devices. Downloaded translations and reminder schedules are excluded.
 
-The app connects only over HTTPS and uses the network when you choose to download Bible translations, Strong's numbers, or cross-reference data. It does not upload your reading activity or annotations. A manual backup is created only when you request it and choose its destination with Android's system file picker.
+Optional synchronization uses a single document you choose through Android. The app retains access to that document for future reads and writes. The selected storage provider handles your account, network transfers, retention and sharing. The app adds no file encryption. Anyone with access to the document could read sensitive records or change them. Use a private folder and only connect files you trust.
 
-The optional daily reading reminder requests notification permission on Android 13 and newer only after you enable the feature. The reminder contains the current book and chapter, is marked private on the lock screen, and can be disabled at any time in Settings.
+Synchronization also stores identifiers and revision information for deleted records. The app keeps a private local recovery snapshot from before synchronization. Turning off sync cancels scheduled runs and releases file access. It does not delete the provider copy, other linked copies or the recovery snapshot. Remove unwanted files separately from the provider.
 
-Permissions used:
+## Other permissions
 
-- Internet and network state: download Bible resources that you request.
-- Notifications: show an optional daily chapter reminder.
-- Receive boot completed: restore an enabled reminder after the device restarts.
+Bible resources use network access. Reminders use optional notifications. The app restores enabled schedules after restart. Scripture links open the installed translation locally.

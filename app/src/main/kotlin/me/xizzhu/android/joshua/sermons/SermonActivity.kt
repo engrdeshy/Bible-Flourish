@@ -1,6 +1,9 @@
 package me.xizzhu.android.joshua.sermons
 
 import android.content.Intent
+import me.xizzhu.android.joshua.backup.Records
+import me.xizzhu.android.joshua.backup.rows
+import org.json.JSONArray
 import android.graphics.Typeface
 import android.os.Bundle
 import android.text.*
@@ -56,7 +59,7 @@ class SermonActivity : AppCompatActivity() {
         super.onCreate(state)
         store = SermonStore(noBackupFilesDir)
         try {
-            notes = store.read()
+            notes = synchronized(Records.lock) { store.read() }
         } catch (_: Exception) {
             message("Could not read sermon notes. Your file has been left unchanged.")
             finish()
@@ -126,11 +129,12 @@ class SermonActivity : AppCompatActivity() {
     }
 
     private fun commit(updated: List<Sermon>): Boolean = try {
-        store.save(updated)
-        notes = updated
+        val saved = Records(noBackupFilesDir).saveEdits("sermons",
+            JSONArray(notes.map { it.json() }), JSONArray(updated.map { it.json() }))
+        notes = saved.rows().map { Sermon.parse(it) }
         true
     } catch (_: Exception) {
-        message("Could not save. Check the available storage and try again.")
+        message("Could not save. Check storage or copy your draft before reopening a changed note.")
         false
     }
 
@@ -155,6 +159,24 @@ class SermonActivity : AppCompatActivity() {
     private fun library() {
         reset(null, getString(R.string.action_sermons))
         action("+ New") { edit(Sermon(UUID.randomUUID().toString())) }
+        if (notes.isNotEmpty()) action("Delete multiple sermons", false) {
+            val choices = notes.sortedByDescending { it.modified }
+            val checked = BooleanArray(choices.size)
+            val labels = choices.map { it.title.ifBlank { "Untitled sermon" } + "\n" + it.body.toString().take(80) }.toTypedArray()
+            MaterialAlertDialogBuilder(this).setTitle("Select sermons")
+                .setMultiChoiceItems(labels, checked) { _, i, value -> checked[i] = value }
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Review") { _, _ ->
+                    val ids = choices.filterIndexed { i, _ -> checked[i] }.map { it.id }.toSet()
+                    if (ids.isNotEmpty()) MaterialAlertDialogBuilder(this)
+                        .setTitle("Delete ${ids.size} selected sermons?")
+                        .setMessage("This cannot be undone.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Delete") { _, _ ->
+                            if (commit(notes.filterNot { it.id in ids })) library()
+                        }.show()
+                }.show()
+        }
         val search = field("Search sermons", 16).apply {
             setSingleLine()
             setText(query)
@@ -215,7 +237,7 @@ class SermonActivity : AppCompatActivity() {
         reset(note, "Sermon")
         action("Edit") { edit(note) }
         action(if (note.pinned) "Unpin" else "Pin", false) {
-            val updated = note.copy(pinned = !note.pinned)
+            val updated = note.copy(pinned = !note.pinned, modified = System.currentTimeMillis())
             if (commit(notes.map { if (it.id == note.id) updated else it })) read(updated)
         }
         action("Delete", false) {

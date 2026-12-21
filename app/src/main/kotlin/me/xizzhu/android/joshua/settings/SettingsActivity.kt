@@ -17,6 +17,10 @@
 package me.xizzhu.android.joshua.settings
 
 import android.Manifest
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import me.xizzhu.android.joshua.backup.DriveSync
 import android.app.TimePickerDialog
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -46,6 +50,55 @@ import me.xizzhu.android.logger.Log
 
 @AndroidEntryPoint
 class SettingsActivity : BaseActivityV2<ActivitySettingsBinding, SettingsViewModel.ViewAction, SettingsViewModel.ViewState, SettingsViewModel>() {
+    @javax.inject.Inject lateinit var sync: DriveSync
+    private val newSync = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) syncOperation { sync.connect(uri, true) }
+    }
+    private val joinSync = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) syncOperation { sync.connect(uri, false) }
+    }
+
+    private fun syncOperation(operation: suspend () -> Unit) {
+        lifecycleScope.launch {
+            viewBinding.driveSync.isEnabled = false
+            viewBinding.driveSync.setDescription("Working…")
+            try {
+                operation()
+                toast(R.string.toast_backup_restore_succeeded)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                MaterialAlertDialogBuilder(this@SettingsActivity)
+                    .setTitle("Sync could not finish")
+                    .setMessage("Check the network and file permissions. Choose a Bible Flourish sync file that allows ongoing read and write access. For a regular backup, use Restore instead.")
+                    .setPositiveButton("OK", null).show()
+            } finally {
+                viewBinding.driveSync.isEnabled = true
+                viewBinding.driveSync.setDescription(sync.status)
+            }
+        }
+    }
+
+    private fun syncOptions() {
+        val dialog = MaterialAlertDialogBuilder(this).setTitle("Google Drive auto-sync")
+        if (sync.enabled) {
+            dialog.setMessage(sync.status + "\n\nAndroid periodically merges changes, including deletions. Turning off sync leaves the file in Drive.")
+                .setPositiveButton("Sync now") { _, _ -> syncOperation { sync.runOnce() } }
+                .setNeutralButton("Turn off") { _, _ -> syncOperation { sync.disconnect() } }
+        } else {
+            dialog.setMessage("Create a private sync file in Google Drive on the first device. On other Android devices choose the same file with the same account. Android schedules sync about hourly when connected.\n\nThe file contains readable notes, contact details and prayer requests. Anyone with file access can read or change them. Deletions sync too. Save a separate backup before connecting.")
+                .setPositiveButton("Create file") { _, _ -> newSync.launch("Bible-Flourish-sync.json") }
+                .setNegativeButton("Use existing") { _, _ -> joinSync.launch(arrayOf("*/*")) }
+            if (sync.recovery.exists()) dialog.setNeutralButton("Recover") { _, _ ->
+                MaterialAlertDialogBuilder(this).setTitle("Recover pre-sync records?")
+                    .setMessage("Merge the last local snapshot from before synchronization into your current records.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Recover") { _, _ -> syncOperation { sync.recover() } }.show()
+            }
+        }
+        dialog.show()
+    }
+
     private val readingReminderManager: ReadingReminderManager by lazy(LazyThreadSafetyMode.NONE) {
         ReadingReminderManager(applicationContext)
     }
@@ -89,6 +142,8 @@ class SettingsActivity : BaseActivityV2<ActivitySettingsBinding, SettingsViewMod
         fontSize.setOnSingleClickListener(viewModel::selectFontSizeScale)
         nightMode.setOnSingleClickListener(viewModel::selectNightMode)
         defaultHighlightColor.setOnSingleClickListener(viewModel::selectHighlightColor)
+        driveSync.setDescription(sync.status)
+        driveSync.setOnSingleClickListener { syncOptions() }
         backup.setOnSingleClickListener(viewModel::backup)
         restore.setOnSingleClickListener(viewModel::restore)
         rate.setOnSingleClickListener(viewModel::openRateMe)
@@ -122,7 +177,7 @@ class SettingsActivity : BaseActivityV2<ActivitySettingsBinding, SettingsViewMod
         SettingsViewModel.ViewAction.OpenWebsite -> navigator.navigate(this, Navigator.SCREEN_WEBSITE)
         SettingsViewModel.ViewAction.RequestUriForBackup -> {
             try {
-                createFileForBackupLauncher.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE))
+                createFileForBackupLauncher.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).putExtra(Intent.EXTRA_TITLE, "Bible-Flourish-backup.json").setType("application/json").addCategory(Intent.CATEGORY_OPENABLE))
             } catch (e: Exception) {
                 Log.e(tag, "Failed to start activity to create file for backup", e)
                 toast(R.string.toast_unknown_error)
@@ -183,6 +238,7 @@ class SettingsActivity : BaseActivityV2<ActivitySettingsBinding, SettingsViewMod
         privacy.setTextSize(bodyTextSizePx)
         privacySummary.setTextSize(bodyTextSizePx, captionTextSizePx)
         backupRestore.setTextSize(bodyTextSizePx)
+        driveSync.setTextSize(bodyTextSizePx, captionTextSizePx)
         backup.setTextSize(bodyTextSizePx, captionTextSizePx)
         restore.setTextSize(bodyTextSizePx, captionTextSizePx)
         about.setTextSize(bodyTextSizePx)

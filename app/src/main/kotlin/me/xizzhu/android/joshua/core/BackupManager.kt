@@ -21,14 +21,22 @@ import kotlinx.coroutines.*
 import me.xizzhu.android.joshua.core.repository.ReadingProgressRepository
 import me.xizzhu.android.joshua.core.repository.VerseAnnotationRepository
 import me.xizzhu.android.joshua.utils.mergeSort
+import java.io.File
 import java.io.InputStream
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import me.xizzhu.android.joshua.backup.*
+import org.json.JSONObject
 import java.io.OutputStream
 
 class BackupManager(private val serializer: Serializer,
                     private val bookmarkRepository: VerseAnnotationRepository<Bookmark>,
                     private val highlightRepository: VerseAnnotationRepository<Highlight>,
                     private val noteRepository: VerseAnnotationRepository<Note>,
-                    private val readingProgressRepository: ReadingProgressRepository) {
+                    private val readingProgressRepository: ReadingProgressRepository,
+                    private val directory: File? = null) {
+    private val records = directory?.let { Records(it) }
+    private val operations = Mutex()
     interface Serializer {
         fun serialize(data: Data): String
 
@@ -39,7 +47,11 @@ class BackupManager(private val serializer: Serializer,
                     val notes: List<Note>, val readingProgress: ReadingProgress)
 
     suspend fun backup(to: OutputStream) = withContext(Dispatchers.IO) {
-        to.write(prepareForBackup().toByteArray(Charsets.UTF_8))
+        operations.withLock {
+            val base = prepareForBackup()
+            val full = records?.snapshot(base)?.also(Records::validate)?.toString() ?: base
+            to.write(full.toByteArray(Charsets.UTF_8))
+        }
     }
 
     @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
@@ -53,7 +65,13 @@ class BackupManager(private val serializer: Serializer,
     }
 
     suspend fun restore(from: InputStream) = withContext(Dispatchers.IO) {
-        restore(String(from.readBytes(), Charsets.UTF_8))
+        operations.withLock {
+            val content = String(from.readBytes(), Charsets.UTF_8)
+            val local = records?.snapshot(prepareForBackup())
+            val extra = local?.let { RecordMerge.merge(it, JSONObject(content)) }
+            restore(content)
+            if (extra != null && local != null) records?.replace(extra, local)
+        }
     }
 
     @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
@@ -62,6 +80,43 @@ class BackupManager(private val serializer: Serializer,
         arrayOf(loadAndMergeBookmarksAsync(data.bookmarks), loadAndMergeHighlightsAsync(data.highlights),
                 loadAndMergeNotesAsync(data.notes), loadAndMergeReadingProgressAsync(data.readingProgress)
         ).forEach { it.await() }
+    }
+
+    internal suspend fun synchronize(incoming: JSONObject?, baseline: JSONObject): JSONObject = operations.withLock {
+        val files = checkNotNull(records)
+        val local = files.snapshot(prepareForBackup())
+        Records.validate(local)
+        if (incoming == null) return@withLock local.put("deleted", JSONObject())
+        val remote = serializer.deserialize(incoming.toString())
+        require(remote.notes.size == incoming.getJSONArray("notes").length())
+        require(remote.bookmarks.size == incoming.getJSONArray("bookmarks").length())
+        require(remote.highlights.size == incoming.getJSONArray("highlights").length())
+        val merged = RecordMerge.merge(local, incoming, baseline)
+        val validated = serializer.deserialize(merged.toString())
+        val recovery = android.util.AtomicFile(File(directory, "before-sync.json"))
+        val output = recovery.startWrite()
+        try {
+            output.write(local.toString().toByteArray())
+            recovery.finishWrite(output)
+        } catch (e: Exception) {
+            recovery.failWrite(output)
+            throw e
+        }
+        // Only remove a local revision if it has not changed since the snapshot.
+        suspend fun <T : VerseAnnotation> reconcile(section: String, repo: VerseAnnotationRepository<T>, rows: List<T>) {
+            val kept = rows.mapTo(mutableSetOf()) { it.verseIndex }
+            for (row in local.getJSONArray(section).rows()) {
+                val index = row.index()
+                if (index !in kept && repo.read(index).timestamp == row.getLong("timestamp")) repo.remove(index)
+            }
+        }
+        reconcile("notes", noteRepository, validated.notes)
+        reconcile("bookmarks", bookmarkRepository, validated.bookmarks)
+        reconcile("highlights", highlightRepository, validated.highlights)
+        merged.put("readingProgress", incoming.getJSONObject("readingProgress"))
+        restore(merged.toString())
+        files.replace(merged, local)
+        files.snapshot(prepareForBackup()).put("deleted", merged.getJSONObject("deleted"))
     }
 
     private fun CoroutineScope.loadAndMergeBookmarksAsync(backupBookmarks: List<Bookmark>): Deferred<Unit> = async {

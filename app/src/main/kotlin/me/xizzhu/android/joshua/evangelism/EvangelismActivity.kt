@@ -12,7 +12,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import android.util.AtomicFile
+import me.xizzhu.android.joshua.backup.Records
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
@@ -21,8 +21,8 @@ import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
-import java.io.File
-import java.io.FileNotFoundException
+
+
 import java.text.DateFormat
 import java.util.Calendar
 import java.util.Date
@@ -32,7 +32,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class EvangelismActivity : AppCompatActivity() {
-    private lateinit var store: AtomicFile
+    private lateinit var store: Records
     private lateinit var content: LinearLayout
     private lateinit var toolbar: MaterialToolbar
     private var contacts = JSONArray()
@@ -42,11 +42,9 @@ class EvangelismActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(FLAG_SECURE)
-        store = AtomicFile(File(noBackupFilesDir, "personal-evangelism.json"))
+        store = Records(noBackupFilesDir)
         try {
-            contacts = JSONArray(store.readFully().toString(Charsets.UTF_8))
-        } catch (_: FileNotFoundException) {
-            // First launch.
+            contacts = store.snapshot("{}").getJSONArray("soulWinning")
         } catch (_: Exception) {
             Toast.makeText(this, "Could not open tracker records.", Toast.LENGTH_LONG).show()
             finish()
@@ -209,10 +207,12 @@ class EvangelismActivity : AppCompatActivity() {
                 false
             } else save { rows ->
                 val entry = index?.let { rows.getJSONObject(it) } ?: JSONObject()
+                    .put("id", java.util.UUID.randomUUID().toString())
                     .put("status", Status.ACTIVE.name)
                     .put("due", nextWeek())
                     .put("updates", JSONArray())
                     .also { rows.put(it) }
+                entry.put("modified", System.currentTimeMillis())
                 entry.put("name", name.value()).put("phone", phone.value())
                     .put("location", location.value()).put("address", address.value()).put("prayer", prayer.value())
             }.also { if (it) render() }
@@ -242,6 +242,7 @@ class EvangelismActivity : AppCompatActivity() {
                 false
             } else save { rows ->
                 val entry = rows.getJSONObject(index)
+                entry.put("modified", System.currentTimeMillis())
                 entry.getJSONArray("updates").put(JSONObject().put("date", System.currentTimeMillis())
                     .put("discussion", discussion.value()).put("prayer", prayer.value()).put("status", outcome.name))
                 entry.put("status", outcome.name)
@@ -274,15 +275,7 @@ class EvangelismActivity : AppCompatActivity() {
         try {
             val copy = JSONArray(contacts.toString())
             update(copy)
-            val stream = store.startWrite()
-            try {
-                stream.write(copy.toString().toByteArray(Charsets.UTF_8))
-                store.finishWrite(stream)
-            } catch (error: Exception) {
-                store.failWrite(stream)
-                throw error
-            }
-            contacts = copy
+            contacts = store.saveEdits("soulWinning", contacts, copy)
             return true
         } catch (_: Exception) {
             Toast.makeText(this, "Could not save tracker changes.", Toast.LENGTH_LONG).show()

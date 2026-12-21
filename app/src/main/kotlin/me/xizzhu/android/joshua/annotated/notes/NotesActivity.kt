@@ -18,6 +18,11 @@ package me.xizzhu.android.joshua.annotated.notes
 
 import android.app.Application
 import android.os.Bundle
+import android.widget.Toast
+import androidx.lifecycle.lifecycleScope
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import androidx.activity.viewModels
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -38,7 +43,7 @@ import javax.inject.Inject
 @HiltViewModel
 class NotesViewModel @Inject constructor(
     bibleReadingManager: BibleReadingManager,
-    notesManager: VerseAnnotationManager<Note>,
+    private val notesManager: VerseAnnotationManager<Note>,
     settingsManager: SettingsManager,
     coroutineDispatcherProvider: CoroutineDispatcherProvider,
     timeProvider: TimeProvider,
@@ -52,6 +57,17 @@ class NotesViewModel @Inject constructor(
     timeProvider = timeProvider,
     application = application
 ) {
+    suspend fun deleteSelected(items: List<AnnotatedVerseItem.Note>) {
+        try {
+            for (item in items) {
+                val current = notesManager.read(item.verseIndex)
+                if (current.note == item.note) notesManager.remove(item.verseIndex)
+            }
+        } finally {
+            loadAnnotatedVerses()
+        }
+    }
+
     override fun buildAnnotatedVerseItem(
         settings: Settings,
         verseAnnotation: Note,
@@ -71,6 +87,46 @@ class NotesViewModel @Inject constructor(
 @AndroidEntryPoint
 class NotesActivity : AnnotatedVerseActivity<Note, NotesViewModel>(R.string.title_notes) {
     override val viewModel: NotesViewModel by viewModels()
+
+    override fun initializeView() {
+        super.initializeView()
+        viewBinding.toolbar.menu.add("Delete multiple notes").setOnMenuItemClickListener {
+            lifecycleScope.launch {
+                val notes = viewModel.viewState().first { !it.loading }.items.filterIsInstance<AnnotatedVerseItem.Note>()
+                if (notes.isEmpty()) {
+                    Toast.makeText(this@NotesActivity, R.string.text_no_notes, Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                val checked = BooleanArray(notes.size)
+                val labels = notes.map { it.textForDisplay.toString().take(36) + "\n" + it.note.take(100) }.toTypedArray()
+                val picker = MaterialAlertDialogBuilder(this@NotesActivity).setTitle("Select notes")
+                    .setMultiChoiceItems(labels, checked) { _, i, selected -> checked[i] = selected }
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Review", null).create()
+                picker.show()
+                picker.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+                    val selected = notes.filterIndexed { i, _ -> checked[i] }
+                    if (selected.isNotEmpty()) {
+                        MaterialAlertDialogBuilder(this@NotesActivity)
+                            .setTitle("Delete ${selected.size} selected notes?")
+                            .setMessage("This cannot be undone. Bookmarks and highlights will stay.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Delete") { _, _ ->
+                                picker.dismiss()
+                                lifecycleScope.launch {
+                                    try {
+                                        viewModel.deleteSelected(selected)
+                                    } catch (_: Exception) {
+                                        Toast.makeText(this@NotesActivity, "Some notes could not be deleted.", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            }.show()
+                    }
+                }
+            }
+            true
+        }
+    }
 
     override fun extrasForOpeningVerse(): Bundle = ReadingActivity.bundleForOpenNote()
 }

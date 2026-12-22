@@ -132,7 +132,7 @@ class SettingsActivityTest : BaseActivityTest() {
         withActivity<SettingsActivity> {
             with(Shadows.shadowOf(ApplicationProvider.getApplicationContext<Application>()).nextStartedActivity) {
                 assertEquals(Intent.ACTION_CREATE_DOCUMENT, action)
-                assertEquals("application/json", type)
+                assertEquals("application/octet-stream", type)
                 assertEquals(setOf(Intent.CATEGORY_OPENABLE), categories)
             }
         }

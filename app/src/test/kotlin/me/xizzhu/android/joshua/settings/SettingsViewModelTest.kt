@@ -77,7 +77,7 @@ class SettingsViewModelTest : BaseUnitTest() {
             every { openOutputStream(uri) } returns outputStream
         }
         backupManager = mockk<BackupManager>().apply {
-            coEvery { backup(outputStream) } returns Unit
+            coEvery { exportBackup(outputStream, any()) } returns Unit
             coEvery { restore(inputStream) } returns Unit
         }
         settingsManager = mockk()
@@ -371,7 +371,7 @@ class SettingsViewModelTest : BaseUnitTest() {
 
     @Test
     fun `test backup(), with null uri`() = runTest {
-        settingsViewModel.backup(null)
+        settingsViewModel.backup(null, "test-password".toCharArray())
         assertEquals(
             createDefaultViewState().copy(error = SettingsViewModel.ViewState.Error.BackupError),
             settingsViewModel.viewState().first()
@@ -385,7 +385,7 @@ class SettingsViewModelTest : BaseUnitTest() {
     fun `test backup(), with exception`() = runTest {
         every { app.contentResolver } throws RuntimeException("random exception")
 
-        settingsViewModel.backup(Uri.EMPTY)
+        settingsViewModel.backup(Uri.EMPTY, "test-password".toCharArray())
         assertEquals(
             createDefaultViewState().copy(
                 backupState = SettingsViewModel.ViewState.BackupRestoreState.Completed(successful = false),
@@ -414,7 +414,7 @@ class SettingsViewModelTest : BaseUnitTest() {
     fun `test backup(), with openOutputStream returning null`() = runTest {
         every { resolver.openOutputStream(Uri.EMPTY) } returns null
 
-        settingsViewModel.backup(Uri.EMPTY)
+        settingsViewModel.backup(Uri.EMPTY, "test-password".toCharArray())
         assertEquals(
             createDefaultViewState().copy(
                 backupState = SettingsViewModel.ViewState.BackupRestoreState.Completed(successful = false),
@@ -435,9 +435,9 @@ class SettingsViewModelTest : BaseUnitTest() {
 
     @Test
     fun `test backup(), success`() = runTest {
-        coEvery { backupManager.backup(outputStream) } returns Unit
+        coEvery { backupManager.exportBackup(outputStream, any()) } returns Unit
 
-        settingsViewModel.backup(uri)
+        settingsViewModel.backup(uri, "test-password".toCharArray())
         assertEquals(
             createDefaultViewState().copy(backupState = SettingsViewModel.ViewState.BackupRestoreState.Completed(successful = true)),
             settingsViewModel.viewState().first()

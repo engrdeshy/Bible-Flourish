@@ -1,6 +1,11 @@
 CHANGELOG
 ---------
 
+#### 0.22.10
+- Connect a Google account once per Android device to find and merge records automatically.
+- Encrypt new manual backups, file synchronization and local pre-sync snapshots.
+- Pause legacy plaintext synchronization and allow manual import of older JSON backups.
+
 #### 0.22.9
 - Include formatted sermons, contacts, prayer requests and follow-up history in manual backup and restore.
 - Add optional periodic synchronization through a user-selected document, including supported Google Drive providers.

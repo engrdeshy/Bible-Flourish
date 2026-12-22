@@ -46,7 +46,19 @@ class BackupManager(private val serializer: Serializer,
     data class Data(val bookmarks: List<Bookmark>, val highlights: List<Highlight>,
                     val notes: List<Note>, val readingProgress: ReadingProgress)
 
-    suspend fun backup(to: OutputStream) = withContext(Dispatchers.IO) {
+    suspend fun exportBackup(to: OutputStream, password: CharArray) = withContext(Dispatchers.IO) {
+        val bytes = java.io.ByteArrayOutputStream()
+        backup(bytes)
+        to.write(BackupCipher.export(bytes.toByteArray(), password).toByteArray())
+    }
+
+    suspend fun importBackup(from: InputStream, password: CharArray) = withContext(Dispatchers.IO) {
+        val data = from.readBytes().toString(Charsets.UTF_8)
+        val plain = BackupCipher.import(data, password)
+        try { restore(plain.inputStream()) } finally { plain.fill(0) }
+    }
+
+    internal suspend fun backup(to: OutputStream) = withContext(Dispatchers.IO) {
         operations.withLock {
             val base = prepareForBackup()
             val full = records?.snapshot(base)?.also(Records::validate)?.toString() ?: base
@@ -82,7 +94,7 @@ class BackupManager(private val serializer: Serializer,
         ).forEach { it.await() }
     }
 
-    internal suspend fun synchronize(incoming: JSONObject?, baseline: JSONObject): JSONObject = operations.withLock {
+    internal suspend fun synchronize(incoming: JSONObject?, baseline: JSONObject, protect: (ByteArray) -> ByteArray): JSONObject = operations.withLock {
         val files = checkNotNull(records)
         val local = files.snapshot(prepareForBackup())
         Records.validate(local)
@@ -96,7 +108,7 @@ class BackupManager(private val serializer: Serializer,
         val recovery = android.util.AtomicFile(File(directory, "before-sync.json"))
         val output = recovery.startWrite()
         try {
-            output.write(local.toString().toByteArray())
+            output.write(protect(local.toString().toByteArray()))
             recovery.finishWrite(output)
         } catch (e: Exception) {
             recovery.failWrite(output)

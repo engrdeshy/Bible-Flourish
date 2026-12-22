@@ -273,8 +273,9 @@ class SettingsViewModel @Inject constructor(
         emitViewAction(ViewAction.RequestUriForRestore)
     }
 
-    fun backup(uri: Uri?) {
+    fun backup(uri: Uri?, password: CharArray) {
         if (uri == null) {
+            password.fill(0.toChar())
             updateViewState { it.copy(error = ViewState.Error.BackupError) }
             return
         }
@@ -283,11 +284,11 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch(coroutineDispatcherProvider.io) {
             runCatching {
                 application.contentResolver.openOutputStream(uri)
-                    ?.use { backupManager.backup(it) }
+                    ?.use { backupManager.exportBackup(it, password) }
                     ?: throw IOException("Failed to open Uri for backup - $uri")
                 updateViewState { it.copy(backupState = ViewState.BackupRestoreState.Completed(successful = true)) }
             }.onFailure {
-                Log.e(tag, "Failed to backup data", it)
+                Log.e(tag, "Backup failed: ${it.javaClass.simpleName}")
                 updateViewState { current ->
                     current.copy(
                         backupState = ViewState.BackupRestoreState.Completed(successful = false),
@@ -295,11 +296,12 @@ class SettingsViewModel @Inject constructor(
                     )
                 }
             }
-        }
+        }.invokeOnCompletion { password.fill(0.toChar()) }
     }
 
-    fun restore(uri: Uri?) {
+    fun restore(uri: Uri?, password: CharArray = charArrayOf()) {
         if (uri == null) {
+            password.fill(0.toChar())
             updateViewState { it.copy(error = ViewState.Error.RestoreError) }
             return
         }
@@ -308,11 +310,11 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch(coroutineDispatcherProvider.io) {
             runCatching {
                 application.contentResolver.openInputStream(uri)
-                    ?.use { backupManager.restore(it) }
+                    ?.use { if (password.isEmpty()) backupManager.restore(it) else backupManager.importBackup(it, password) }
                     ?: throw IOException("Failed to open Uri for restore - $uri")
                 updateViewState { it.copy(restoreState = ViewState.BackupRestoreState.Completed(successful = true)) }
             }.onFailure {
-                Log.e(tag, "Failed to restore data", it)
+                Log.e(tag, "Restore failed: ${it.javaClass.simpleName}")
                 updateViewState { current ->
                     current.copy(
                         restoreState = ViewState.BackupRestoreState.Completed(successful = false),
@@ -320,7 +322,7 @@ class SettingsViewModel @Inject constructor(
                     )
                 }
             }
-        }
+        }.invokeOnCompletion { password.fill(0.toChar()) }
     }
 
     fun openRateMe() {

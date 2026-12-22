@@ -48,6 +48,40 @@ class RecordsTest {
         .put("status", "ACTIVE").put("due", 777L).put("prayer", "Hope")
         .put("updates", JSONArray().put(JSONObject().put("date", date).put("discussion", "Visit")))
 
+    @Test fun encryptedExportRestoresOnSecondInstallation() = runBlocking {
+        val source = folder.newFolder()
+        val target = folder.newFolder()
+        File(source, "personal-evangelism.json").writeText(JSONArray().put(person(45)).toString())
+        File(source, "sermons.json").writeText(JSONArray().put(note("one", 2)).toString())
+        val bytes = ByteArrayOutputStream()
+        val password = "a private test phrase".toCharArray()
+        manager(source).exportBackup(bytes, password)
+        val encoded = bytes.toString("UTF-8")
+        assertFalse(encoded.contains("John 3:16"))
+        assertFalse(encoded.contains("Hope"))
+        assertTrue(encoded.startsWith("BibleFlourish-1:backup:"))
+        val destination = manager(target)
+        assertFails { destination.importBackup(encoded.byteInputStream(), "not the same phrase".toCharArray()) }
+        assertTrue(Records(target).snapshot("{}").getJSONArray("sermons").rows().isEmpty())
+        destination.importBackup(encoded.byteInputStream(), password)
+        val data = Records(target).snapshot("{}")
+        assertEquals("Hope", data.getJSONArray("soulWinning").rows().single().getString("prayer"))
+        assertEquals("John 3:16", data.getJSONArray("sermons").rows().single().getString("body"))
+    }
+
+    @Test fun uniqueNoncesAndAuthenticatedContent() {
+        val key = BackupCipher.aes(BackupCipher.randomBytes(32))
+        val data = "Test note".toByteArray()
+        val first = BackupCipher.seal(data, key, "drive")
+        val second = BackupCipher.seal(data, key, "drive")
+        assertNotEquals(first, second)
+        assertTrue(data.contentEquals(BackupCipher.open(second, key, "drive")))
+        val damaged = first.dropLast(8) + "AAAAAAAA"
+        assertFails { BackupCipher.open(damaged, key, "drive") }
+        assertFails { BackupCipher.open(first, key, "recovery") }
+        assertFails { BackupCipher.open(first.dropLast(10), key, "drive") }
+    }
+
     @Test fun oldDataRoundTripsWithoutDuplicates() = runBlocking {
         val source = folder.newFolder()
         File(source, "personal-evangelism.json").writeText(JSONArray().put(person(45)).toString())
@@ -78,13 +112,13 @@ class RecordsTest {
         val a = manager(first)
         val b = manager(second)
         Records(first).saveEdits("sermons", JSONArray(), JSONArray().put(note("one", 1)))
-        val file = a.synchronize(null, JSONObject())
+        val file = a.synchronize(null, JSONObject()) { bytes -> bytes }
         val original = RecordMerge.revisions(file)
-        val copy = b.synchronize(file, JSONObject())
+        val copy = b.synchronize(file, JSONObject()) { bytes -> bytes }
         val items = copy.getJSONArray("sermons")
         Records(second).saveEdits("sermons", items, JSONArray().put(note("two", 3)))
-        val changed = b.synchronize(copy, original)
-        val final = a.synchronize(changed, original)
+        val changed = b.synchronize(copy, original) { bytes -> bytes }
+        val final = a.synchronize(changed, original) { bytes -> bytes }
         assertEquals("two", final.getJSONArray("sermons").rows().single().getString("id"))
     }
 

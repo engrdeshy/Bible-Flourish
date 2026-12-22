@@ -20,13 +20,17 @@ Open **Sermon Notes** from the reader menu and choose **+ New**. Select a passag
 
 ### Back up before changing phones
 
-Open **Settings → Backup & restore → Save backup to device or Drive**. Choose a private folder, wait for the save to finish and check that the file is available on the new phone. Use **Restore** on the new phone and verify your records before erasing the old device. Backups include verse notes, bookmarks, highlights, reading progress, formatted sermons and Soul Winning contacts with their prayer requests and follow-ups. Download translations separately and set reminders on the new phone.
+Open **Settings → Backup & restore → Save backup to device or Drive**. Choose a password of at least 12 characters and keep it somewhere safe. The password cannot be reset. Save the encrypted .bfb file in a private folder. Use **Restore** on the new phone and check your records before erasing the old device. Download translations separately and set reminders again.
 
-### Optional sync on Android
+Older JSON files remain readable and legacy automatic sync is paused. If the old file contains newer records, choose **Restore → Old JSON file** before connecting sync. Make and verify a new encrypted backup before removing any older copies.
 
-In **Settings → Google Drive auto-sync**, choose **Create file** on one device and select a private Google Drive folder. Choose **Use existing** on other devices and select that same sync file under the same account. Each Android device needs permission once. The Drive app or other document provider must support persistent read and write access. If that is unavailable, choose manual backup and restore.
+### Optional sync on Android 6 and later
 
-Use **Sync now** before switching devices and let Drive finish uploading. Android schedules background runs approximately hourly with network access. The latest edit time wins for a shared record and distinct follow-ups are combined. Deletions can reach all linked devices. Avoid simultaneous edits and keep separate dated backups. To recover the most recent local pre-sync snapshot, turn off sync and choose **Recover**. The app does not encrypt these JSON files. Keep them private.
+Open **Settings → Google Drive & encrypted sync → Connect Google** on each device with Google Play services. Choose the same Google account and approve access. The app finds its own data automatically. The key is stored separately in the same Drive account. Anyone controlling that account could recover the data.
+
+For a password only you know, choose **File sync → Create file** once. On other devices select **Use existing**, pick that same file and enter the password. Use a provider that supports persistent read and write access.
+
+Android schedules network sync roughly hourly. Use **Sync now** before switching devices and let uploads finish. Avoid simultaneous edits. Deletions can reach all linked devices. Keep separate dated backups. To merge the last local pre-sync snapshot, turn off sync and choose **Recover**. See [Privacy](docs/PRIVACY.md).
 
 In **Notes** or **Sermon Notes**, open the overflow menu, choose the multiple deletion action, select items and confirm after reviewing the count.
 

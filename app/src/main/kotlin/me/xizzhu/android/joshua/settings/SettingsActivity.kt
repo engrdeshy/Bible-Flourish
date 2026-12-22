@@ -17,6 +17,9 @@
 package me.xizzhu.android.joshua.settings
 
 import android.Manifest
+import android.accounts.AccountManager
+import com.google.android.gms.auth.api.identity.Identity
+import me.xizzhu.android.joshua.backup.GoogleAccess
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -51,11 +54,95 @@ import me.xizzhu.android.logger.Log
 @AndroidEntryPoint
 class SettingsActivity : BaseActivityV2<ActivitySettingsBinding, SettingsViewModel.ViewAction, SettingsViewModel.ViewState, SettingsViewModel>() {
     @javax.inject.Inject lateinit var sync: DriveSync
-    private val newSync = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) syncOperation { sync.connect(uri, true) }
+    private var pendingAccount: String? = null
+
+    private fun password(confirm: Boolean, legacy: Boolean = false, proceed: (CharArray) -> Unit) {
+        val fields = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            val pad = (24 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+        }
+        fun field(label: String) = android.widget.EditText(this).apply {
+            hint = label
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            isSaveEnabled = false
+            if (Build.VERSION.SDK_INT >= 26) imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            fields.addView(this)
+        }
+        val first = field("Backup password")
+        val second = if (confirm) field("Repeat password") else null
+        val builder = MaterialAlertDialogBuilder(this)
+            .setTitle(if (confirm) "Protect your backup" else "Unlock backup")
+            .setMessage(if (confirm) "Use at least 12 characters. Keep this password safe. It cannot be reset."
+                else "Enter the password used to create this backup.")
+            .setView(android.widget.ScrollView(this).apply { addView(fields) })
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Continue", null)
+        if (legacy) builder.setNeutralButton("Old JSON file") { _, _ -> proceed(charArrayOf()) }
+        val dialog = builder.create()
+        dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if (first.length() < 12) first.error = "Use at least 12 characters"
+            else if (second != null && !android.text.TextUtils.equals(first.text, second.text)) {
+                second.error = "Passwords do not match"
+            } else {
+                val chars = CharArray(first.length())
+                first.text.getChars(0, chars.size, chars, 0)
+                first.text.clear()
+                second?.text?.clear()
+                dialog.dismiss()
+                proceed(chars)
+            }
+        }
+    }
+
+    private val newSync = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri != null && Build.VERSION.SDK_INT >= 23) password(true) { secret ->
+            syncOperation { try { sync.document(uri, true, secret) } finally { secret.fill(0.toChar()) } }
+        }
     }
     private val joinSync = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) syncOperation { sync.connect(uri, false) }
+        if (uri != null && Build.VERSION.SDK_INT >= 23) password(false) { secret ->
+            syncOperation { try { sync.document(uri, false, secret) } finally { secret.fill(0.toChar()) } }
+        }
+    }
+
+    private fun authorizationError() {
+        MaterialAlertDialogBuilder(this).setTitle("Google Drive unavailable")
+            .setMessage("Check Google Play services, the account and Drive authorization. If this app is not registered with Google, use encrypted file sync.")
+            .setPositiveButton("OK", null).show()
+    }
+
+    private fun authorized(result: com.google.android.gms.auth.api.identity.AuthorizationResult) {
+        val email = pendingAccount
+        val token = result.accessToken
+        pendingAccount = null
+        if (email == null || token == null) return authorizationError()
+        if (Build.VERSION.SDK_INT >= 23) syncOperation { sync.account(email, token) }
+    }
+
+    private val consent = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+        if (it.resultCode == RESULT_OK) {
+            try {
+                authorized(Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(it.data))
+            } catch (_: Exception) { authorizationError() }
+        }
+    }
+
+    private val chooseAccount = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val email = it.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
+        if (it.resultCode == RESULT_OK && email != null) {
+            pendingAccount = email
+            Identity.getAuthorizationClient(this).authorize(GoogleAccess.request(email))
+                .addOnSuccessListener(this) { result ->
+                    if (result.hasResolution()) {
+                        val intent = result.pendingIntent
+                        if (intent == null) authorizationError()
+                        else consent.launch(androidx.activity.result.IntentSenderRequest.Builder(intent).build())
+                    } else authorized(result)
+                }.addOnFailureListener(this) { authorizationError() }
+        }
     }
 
     private fun syncOperation(operation: suspend () -> Unit) {
@@ -70,7 +157,7 @@ class SettingsActivity : BaseActivityV2<ActivitySettingsBinding, SettingsViewMod
             } catch (_: Exception) {
                 MaterialAlertDialogBuilder(this@SettingsActivity)
                     .setTitle("Sync could not finish")
-                    .setMessage("Check the network and file permissions. Choose a Bible Flourish sync file that allows ongoing read and write access. For a regular backup, use Restore instead.")
+                    .setMessage("Check the network and Google Drive access. For file sync, check the password and write permission. Use Restore for older JSON files.")
                     .setPositiveButton("OK", null).show()
             } finally {
                 viewBinding.driveSync.isEnabled = true
@@ -80,24 +167,41 @@ class SettingsActivity : BaseActivityV2<ActivitySettingsBinding, SettingsViewMod
     }
 
     private fun syncOptions() {
-        val dialog = MaterialAlertDialogBuilder(this).setTitle("Google Drive auto-sync")
+        val dialog = MaterialAlertDialogBuilder(this).setTitle("Encrypted auto-sync")
+        if (Build.VERSION.SDK_INT < 23) {
+            dialog.setMessage("Automatic sync requires Android 6 or later. You can still save encrypted manual backups.")
+                .setPositiveButton("OK", null).show()
+            return
+        }
         if (sync.enabled) {
-            dialog.setMessage(sync.status + "\n\nAndroid periodically merges changes, including deletions. Turning off sync leaves the file in Drive.")
+            dialog.setMessage(sync.status + "\n\nChanges and deletions sync periodically. Turning off sync leaves the backup in place.")
                 .setPositiveButton("Sync now") { _, _ -> syncOperation { sync.runOnce() } }
                 .setNeutralButton("Turn off") { _, _ -> syncOperation { sync.disconnect() } }
         } else {
-            dialog.setMessage("Create a private sync file in Google Drive on the first device. On other Android devices choose the same file with the same account. Android schedules sync about hourly when connected.\n\nThe file contains readable notes, contact details and prayer requests. Anyone with file access can read or change them. Deletions sync too. Save a separate backup before connecting.")
-                .setPositiveButton("Create file") { _, _ -> newSync.launch("Bible-Flourish-sync.json") }
-                .setNegativeButton("Use existing") { _, _ -> joinSync.launch(arrayOf("*/*")) }
+            val warning = if (sync.legacy) "Old plaintext sync is paused. Restore the old JSON first if it has newer records.\n\n" else ""
+            dialog.setMessage(warning + "Choose the same Google account on each device. Once authorized, Bible Flourish finds and merges your records automatically. Drive stores the encrypted data and a separate recovery key. Anyone who controls your account could recover the data. Deletions sync too.\n\nFor a password only you know, choose File sync.")
+                .setPositiveButton("Connect Google") { _, _ ->
+                    try {
+                        chooseAccount.launch(AccountManager.newChooseAccountIntent(null, null, arrayOf("com.google"),
+                            null, null, null, null))
+                    } catch (_: Exception) { authorizationError() }
+                }
+                .setNegativeButton("File sync") { _, _ ->
+                    MaterialAlertDialogBuilder(this).setTitle("Password-protected file sync")
+                        .setMessage("Create an encrypted file once, then select that file and enter the same backup password on other devices.")
+                        .setPositiveButton("Create file") { _, _ -> newSync.launch("Bible-Flourish-sync.bfb") }
+                        .setNegativeButton("Use existing") { _, _ -> joinSync.launch(arrayOf("*/*")) }.show()
+                }
             if (sync.recovery.exists()) dialog.setNeutralButton("Recover") { _, _ ->
                 MaterialAlertDialogBuilder(this).setTitle("Recover pre-sync records?")
-                    .setMessage("Merge the last local snapshot from before synchronization into your current records.")
+                    .setMessage("Merge the last local snapshot into your current records.")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Recover") { _, _ -> syncOperation { sync.recover() } }.show()
             }
         }
         dialog.show()
     }
+
 
     private val readingReminderManager: ReadingReminderManager by lazy(LazyThreadSafetyMode.NONE) {
         ReadingReminderManager(applicationContext)
@@ -111,21 +215,23 @@ class SettingsActivity : BaseActivityV2<ActivitySettingsBinding, SettingsViewMod
         updateReminderControls()
     }
     private val createFileForBackupLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == RESULT_OK) viewModel.backup(result.data?.data)
+        if (result.resultCode == RESULT_OK) password(true) { viewModel.backup(result.data?.data, it) }
     }
     private var pendingReminderSlot = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        pendingAccount = savedInstanceState?.getString("pendingAccount")
         pendingReminderSlot = savedInstanceState?.getInt("pending_reminder_slot", 0) ?: 0
         super.onCreate(savedInstanceState)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("pendingAccount", pendingAccount)
         outState.putInt("pending_reminder_slot", pendingReminderSlot)
         super.onSaveInstanceState(outState)
     }
     private val selectFileForRestoreLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == RESULT_OK) viewModel.restore(result.data?.data)
+        if (result.resultCode == RESULT_OK) password(false, true) { viewModel.restore(result.data?.data, it) }
     }
 
     private var indeterminateProgressDialog: AlertDialog? = null
@@ -177,7 +283,7 @@ class SettingsActivity : BaseActivityV2<ActivitySettingsBinding, SettingsViewMod
         SettingsViewModel.ViewAction.OpenWebsite -> navigator.navigate(this, Navigator.SCREEN_WEBSITE)
         SettingsViewModel.ViewAction.RequestUriForBackup -> {
             try {
-                createFileForBackupLauncher.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).putExtra(Intent.EXTRA_TITLE, "Bible-Flourish-backup.json").setType("application/json").addCategory(Intent.CATEGORY_OPENABLE))
+                createFileForBackupLauncher.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).putExtra(Intent.EXTRA_TITLE, "Bible-Flourish-backup.bfb").setType("application/octet-stream").addCategory(Intent.CATEGORY_OPENABLE))
             } catch (e: Exception) {
                 Log.e(tag, "Failed to start activity to create file for backup", e)
                 toast(R.string.toast_unknown_error)
